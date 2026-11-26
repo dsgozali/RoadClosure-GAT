@@ -3,6 +3,13 @@
 DAY_NAMES = ["Weekday", "SAT", "SUN"]
 WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI"]
 WEEKENDS = ["SAT", "SUN"]
+HOURS_LABEL = [
+    '12-1am', '1-2am', '2-3am', '3-4am', '4-5am', 
+    '5-6am', '6-7am', '7-8am', '8-9am', '9-10am', 
+    '10-11am', '11-12pm', '12-1pm', '1-2pm', '2-3pm', 
+    '3-4pm', '4-5pm', '5-6pm', '6-7pm', '7-8pm', 
+    '8-9pm', '9-10pm', '10-11pm', '11-12am'
+]
 COLOR_MAP = {
     1: "#dfeef8",
     2: "#e9dcc6",
@@ -19,7 +26,7 @@ DB_ALIAS = {
 
 DIST_IDS = {
     401: "Central West",
-    402: "Darling Dows",
+    402: "Darling Downs",
     403: "Far North",
     404: "Fitzroy",
     405: "Mackay/ Whitsunday",
@@ -32,6 +39,32 @@ DIST_IDS = {
     412: "Wide Bay/ Burnett"
 }
 
+POINT_ROAD_COLS = [
+    'site_id', 
+    'site_type',
+    'description',
+    'description_start',
+    'description_end',
+    'description_segpoint',  
+    'dist_id', 
+    'point_id_start', 
+    'point_id_segpoint', 
+    'point_id_end', 
+    'pt_start', 
+    'pt_segpoint', 
+    'pt_end', 
+    'road_geo',
+    'road_name', 
+    'rsect_id_start', 
+    'rstatus_id_start', 
+    'shape_Leng', 
+    'site_id_id', 
+    'tdist_start',
+    'tdist_end', 
+    'SITE_ID', 
+    'ROAD_NAME', 
+    'ROAD_SECTION_ID'
+]
 static_road = "U14: Gympie Arterial Road"
 static_region = "Metropolitan"
 

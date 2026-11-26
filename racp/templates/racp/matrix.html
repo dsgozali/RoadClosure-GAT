@@ -1,6 +1,10 @@
 {% extends "racp/base.html" %}
+{% load static %}
 {% load racp_tags %}
 {% block title %}Table View | Road Access Closure Permit{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
 {% block content %}
   <header class="page-heading">
     <h1>General Access Times — Table View</h1>
@@ -25,8 +29,64 @@
   <p class="legend">{{ legend_text }}</p>
   {% if matrices %}
     {% for matrix in matrices %}
-      <section class="matrix-section">
-        <h2><span class="road-map-trigger" tabindex="0" data-road="{{selected_road}}" data-lat="{{matrix.latitude}}" data-lon="{{matrix.longitude}}" data-map-url="{{matrix.map_url}}"> {{selected_road }}</span> — {{ matrix.description }}</h2>
+      <section class="matrix-section" 
+        data-rsect-id="{{matrix.ROAD_Details}}"
+        data-road="{{selected_road}}"
+        data-description="{{matrix.description}}"
+      >
+        <div class="matrix-context-layout">
+          <div class="matrix-context-text">
+            <button
+              type="button"
+              class="matrix-road-title"
+              data-road="{{selected_road}}"
+              data-description="{{matrix.description}}"
+              data-rsect-id="{{selected_road}}"
+              data-site-id="{{matrix.site_id}}"
+              aria-controls="selected-road-map"
+            >
+            {{selected_road}}: {{matrix.description}}
+          </button>
+          <p class="matrix-map-instruction">Select the road title for map.</p>
+          </div>
+
+          <aside
+            class="selected-road-map-card"
+            aria-labelledby="selected-map-title"
+          >
+            <div>
+              <h2 id="selected-map-title">Selected road location</h2>
+              <p id="selected-map-subtitle">{{ selected_road }}</p>
+              <a
+                id="open-main-map"
+                class="map-expand-link"
+                href="{% url 'racp:home' %}?region={{ region | urlencode }}&amp;road={{ selected_road|urlencode }}&amp;ROAD_Details={{ matrix.ROAD_Details|urlencode }}"
+              >Open full map</a>
+
+            </div>
+
+            <div
+              id="selected-road-map"
+              class="selected-road-map"
+              aria-label="Map showing selected road"
+            ></div>
+            <div class="selected-road-map-legend">
+              <span>
+                <i class="map-key map-key-road"></i>
+                Road Section
+              </span>
+              <span>
+                <i class="map-key map-key-site"></i>
+                Other Site
+              </span>
+              <span>
+                <i class="map-key map-key-selected"></i>
+                Selected Site
+              </span>
+              <p id="selected-map-status" class="selected-map-status"></p>
+            </div>
+          </aside>
+        </div>
         <div class="table-wrap">
           <table class="matrix-table">
             <thead>
@@ -37,7 +97,7 @@
               <tr>
                 <th scope="row">{{ row.Direction }}</th><td>{{ row|get_item:"Day-HR" }}</td>
                 {% for cell in row.cells %}
-                  <td class="value-cell" style="background-color: {{ cell.color }}">{% if cell.url %}<a href="{{ cell.url }}" aria-label="Show calculation for {{ row.Direction }} {{ row|get_item:"Day-HR" }} {{ cell.hour }}">{{ cell.value }}</a>{% else %}{{ cell.value }}{% endif %}</td>
+                  <td class="value-cell" style="background-color: {{ cell.color }}">{% if cell.url %}<a href="{{ cell.url }}" aria-label="Show calculation for {{ row.Direction }} {{ row|get_item:"Day-HR" }} {{ cell.hour }}">{{ cell.value|stringformat:"2d" }}</a>{% else %}{{ cell.value }}{% endif %}</td>
                 {% endfor %}
               </tr>
               {% endfor %}
@@ -50,4 +110,9 @@
   {% else %}
     <div class="empty-state">No matrix data is available for the selected road.</div>
   {% endif %}
+
+  {{ map_points_json|json_script:"road-map-points" }}
+  {{ roads_json|json_script:"roads-map-line" }}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="{% static 'racp/map-persistent.js' %}"></script>
 {% endblock %}

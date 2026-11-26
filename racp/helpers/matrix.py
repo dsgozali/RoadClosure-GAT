@@ -1,3 +1,4 @@
+import json
 from urllib.parse import urlencode
 
 from django.shortcuts import render
@@ -5,7 +6,7 @@ from django.urls import reverse
 
 from .common import page_context
 from ..constants import COLOR_MAP, LEGEND_TEXT
-from ..services import build_matrix, get_cell_traceability
+from ..services import sort_time_labels, build_matrix, edify_matrices, get_cell_traceability, build_map_points
 
 
 def matrix(request):
@@ -16,42 +17,42 @@ def matrix(request):
     selected_view = request.GET.get("show-volume", "off")
     if selected_road not in roads and roads:
         selected_road = roads[-1]
-    selected_road_geo = roads_geo.loc[roads_geo['ROAD_NAM_1'] == selected_road]
-    matrices = build_matrix(context["frame"], selected_road, selected_view) if selected_road else ""
-    for matrix_data in matrices:
-        query = urlencode({
-            "road": selected_road,
-            "region": context['region']
-        })
-        matrix_data["latitude"] = selected_road_geo["LATITUDE"]
-        matrix_data["longitude"] = selected_road_geo["LONGITUDE"]
-                
-        matrix_data['map_url'] = f"{reverse('racp:home')}?{query}"
-        matrix_data["display_rows"] = []
-        for row in matrix_data["rows"]:
-            cells = []
-            for hour in matrix_data["columns"][2:]:
-                value = row.get(hour, "")
-                query = urlencode(
-                    {
-                        "region": context["region"],
-                        "road": selected_road,
-                        "description": matrix_data["description"],
-                        "direction": row["Direction"],
-                        "day": row["Day-HR"],
-                        "hour": hour,
-                    }
-                ) if value != "" else ""
-                cells.append(
-                    {
-                        "value": value,
-                        "hour": hour,
-                        "url": f"{reverse('racp:matrix')}?{query}" if query else "",
-                        "color": COLOR_MAP.get(row.get(hour), "#ffffff"),
-                    }
-                )
-            matrix_data["display_rows"].append({**row, "cells": cells})
-    
+    selected_road_geo = roads_geo.loc[roads_geo['ROAD_NAM_1'] == selected_road.split(": ")[1]]
+    # print(f"SELECTED ROAD GEO = {selected_road_geo}\n{selected_road_geo.shape}")
+    # print(f"unique geo = {selected_road_geo['LATITUDE'].unique()}")
+    matrices = build_matrix(context["frame"], selected_road, selected_road_geo, selected_view) if selected_road else ""
+    # for matrix_data in matrices:
+    #     query = urlencode({
+    #         "road": selected_road,
+    #         "region": context['region']
+    #     })
+    #     matrix_data['map_url'] = f"{reverse('racp:home')}?{query}"
+    #     matrix_data["display_rows"] = []
+    #     for row in matrix_data["rows"]:
+    #         cells = []
+    #         for hour in matrix_data["columns"][2:]:
+    #             value = row.get(hour, "")
+    #             query = urlencode(
+    #                 {
+    #                     "region": context["region"],
+    #                     "road": selected_road,
+    #                     "description": matrix_data["description"],
+    #                     "direction": row["Direction"],
+    #                     "day": row["Day-HR"],
+    #                     "hour": hour,
+    #                 }
+    #             ) if value != "" else ""
+    #             cells.append(
+    #                 {
+    #                     "value": value,
+    #                     "hour": hour,
+    #                     "url": f"{reverse('racp:matrix')}?{query}" if query else "",
+    #                     "color": COLOR_MAP.get(row.get(hour), "#ffffff"),
+    #                 }
+    #             )
+    #         matrix_data["display_rows"].append({**row, "cells": cells})
+    matrices = edify_matrices(context, selected_road, matrices)
+
     # matrices['region'] = context['region']
 
     selected_trace = None
@@ -88,10 +89,14 @@ def matrix(request):
             **details,
         }
 
+    map_points = build_map_points(context["frame"], context["region"] or None)
     context.update(
         {
             "matrices": matrices,
             "selected_road": selected_road,
+            "map_points": map_points,
+            "map_points_json": json.dumps(map_points),
+            "roads_json": context["roads_geo"].to_json(),
             "selected_trace": selected_trace,
             "color_map": COLOR_MAP,
             "legend_text": LEGEND_TEXT,

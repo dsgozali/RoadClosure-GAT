@@ -13,9 +13,17 @@ from django.db.models import (
     Sum,
     Avg,
     Value,
-    When
+    When,
+    Aggregate,
+    FloatField
 )
-from django.db.models.functions import ExtractHour, ExtractWeekDay, ExtractIsoWeekDay
+from zoneinfo import ZoneInfo
+from django.db.models.functions import ExtractHour, ExtractIsoWeekDay
+class Percentile(Aggregate):
+    function = "PERCENTILE_CONT"
+    name = "percentile"
+    output_field = FloatField()
+    template = "%(function)s(%(percentile)s) WITHIN GROUP (ORDER BY %(expressions)s)"  
 # class TaPoints(models.Model):
 #     point_id = models.BigIntegerField(blank=True, null=False, primary_key=True, db_comment='Unique id of the point. The physical point on the road network where the site is located.')
 #     dist_id = models.BigIntegerField(blank=True, null=True, db_comment='The district that defines the actual location of the site.  This is a redundant column, as the location of the counter is defined by the Point ID column, and further, this column is being removed as part of regionalisation.')
@@ -283,15 +291,16 @@ def get_TA_volume(sites, year=2025):
         year = int(year)
     except Exception as e:
         print("MUST BE AN INTEGER")
-    print(f"UNIQUE VOL SITES = {sites}")
-
+    utc_tz = ZoneInfo("UTC")
+    aest_tz = ZoneInfo("Australia/Brisbane")
     objects = FactTaTrafficVolumeReport15Min.objects.select_related("ta_road_site_id").filter(ta_road_site_id__in=sites).values() \
         .filter(
             time_start_15_min_window_aest__gte=f"{year}-01-01", 
             time_start_15_min_window_aest__lt=f"{year+1}-01-01" # maximum traffic year!
         ) \
         .annotate(
-            hour=ExtractHour("time_start_15_min_window_aest"),
+            # aest_time=ExtractTime("time_start_15_min_window_aest", tzinfo=aest_tz),
+            hour=ExtractHour("time_start_15_min_window_aest", tzinfo=utc_tz),
             weekday_num=ExtractIsoWeekDay("time_start_15_min_window_aest")
         ) \
         .filter(
@@ -321,12 +330,13 @@ def get_TA_volume(sites, year=2025):
             "day_type",
         ) \
         .annotate(
-            total_vol=Avg("sum_volume"),
+            avg_vol=Avg("sum_volume"),
+            percentile85_vol=Percentile("sum_volume", percentile=0.85)
         ) \
         .order_by(
             "ta_road_site_id",
-            "hour",
-            "day_type"
+            "day_type",
+            "hour"
         )
 
     return objects

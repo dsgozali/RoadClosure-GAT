@@ -1,6 +1,10 @@
 {% extends "racp/base.html" %}
+{% load static %}
 {% load racp_tags %}
 {% block title %}PDF View | Road Access Closure Permit{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
 {% block content %}
   <header class="page-heading">
     <h1>General Access Times — PDF View</h1>
@@ -22,21 +26,39 @@
   </form>
   <a class="button" href="{% url 'racp:pdf_download' %}?region={{ region|urlencode }}&amp;road={{ selected_road|urlencode }}">Export PDF</a>
   <a class="button" href="{% url 'racp:pdf_download' %}?region={{ region|urlencode }}&amp;roadall={{ selected_road|urlencode }}">Export All</a>
+
+  <aside class="selected-road-map-card" aria-labelledby="selected-map-title">
+    <h2 id="selected-map-title">Selected road location</h2>
+    <p id="selected-map-subtitle">{{ selected_road }}</p>
+    <div id="selected-road-map" class="selected-road-map" data-selected-road="{{ selected_road }}" aria-label="Map showing selected road"></div>
+  </aside>
   {% for matrix in matrices %}
     <section class="matrix-section">
       <h2>{{ selected_road }} — {{ matrix.description }}</h2>
       <div class="table-wrap">
         <table class="matrix-table">
-          <thead><tr>{% for column in matrix.columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
-          <tbody>
-            {% for row in matrix.rows %}
-            <tr>{% for column in matrix.columns %}<td>{{ row|get_item:column }}</td>{% endfor %}</tr>
-            {% endfor %}
-          </tbody>
-        </table>
+            <thead>
+              <tr><th>Direction</th><th>Day-HR</th>{% for hour in matrix.columns|slice:"2:" %}<th>{{ hour }}</th>{% endfor %}</tr>
+            </thead>
+            <tbody>
+              {% for row in matrix.display_rows %}
+              <tr>
+                <th scope="row">{{ row.Direction }}</th><td>{{ row|get_item:"Day-HR" }}</td>
+                {% for cell in row.cells %}
+                  <td class="value-cell" style="background-color: {{ cell.color }}">{% if cell.url %}<a href="{{ cell.url }}" aria-label="Show calculation for {{ row.Direction }} {{ row|get_item:"Day-HR" }} {{ cell.hour }}">{{ cell.value|stringformat:"2d" }}</a>{% else %}{{ cell.value }}{% endif %}</td>
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
       </div>
     </section>
   {% empty %}
     <div class="empty-state">No matrix data is available for the selected road.</div>
   {% endfor %}
+
+  {{ map_points_json|json_script:"road-map-points" }}
+  {{ roads_json|json_script:"roads-map-line" }}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="{% static 'racp/map-persistent.js' %}"></script>
 {% endblock %}

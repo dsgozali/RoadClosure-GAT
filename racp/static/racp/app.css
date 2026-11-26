@@ -32,7 +32,11 @@ nav a:hover, nav a:focus { background: #31597c; }
 button, .button { background: #1f3f5f; color: white; font-weight: 700; cursor: pointer; text-decoration: none; }
 .button { display: inline-block; margin: 10px 0 20px; }
 .button.secondary { background: #fff; border-color: #1f3f5f; color: #1f3f5f; }
-.map { min-height: 440px; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; }
+.map { min-height: 440px; height: 440px; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; }
+.selected-road-map { min-height: 360px; height: 360px; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+.selected-road-map-card { min-width: 0; }
+.matrix-context-layout { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(360px, 1.4fr); gap: 20px; align-items: start; }
+@media (max-width: 850px) { .matrix-context-layout { grid-template-columns: 1fr; } }
 .muted, .legend { color: #5b6775; font-size: .9rem; align-items: right;}
 .table-wrap { width: 100%; overflow-x: auto; border: 1px solid #dfe3e8; border-radius: 8px; background: white; }
 table { border-collapse: collapse; width: 100%; white-space: nowrap; }
