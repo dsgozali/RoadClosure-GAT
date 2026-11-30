@@ -60,6 +60,7 @@ POINT_ROAD_COLS = [
     'shape_Leng', 
     'site_id_id', 
     'tdist_start',
+    'tdist_segpoint',
     'tdist_end', 
     'SITE_ID', 
     'ROAD_NAME', 

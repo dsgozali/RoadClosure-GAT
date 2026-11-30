@@ -6,13 +6,12 @@ def page_context(request, road=None, region=None):
     region = request.GET.get("region", "").strip()
     # if " - " in region:
     #     region = region.split(" - ")[1]
-    # print(f"SELECTED region = {region}")
+    print(f"SELECTED region = {region}")
     regions = get_regions(frame)
     if region not in regions:
         region = ""
     selected_data = get_road_data(frame, region or None)
     roads = [x.split(": ")[1] for x in get_road_names(selected_data)]
-    # roads = load_road_geometries(tuple(roads))
     roads = load_road_geometries(None if region == "" else tuple(roads))
     return {
         "frame": frame,

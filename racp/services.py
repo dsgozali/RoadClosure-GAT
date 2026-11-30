@@ -5,7 +5,7 @@ import geopandas as gpd
 from shapely.geometry import Point
 from shapely import from_wkt
 import os
-
+import numpy as np
 import geopandas as gpd
 import polars as pl
 import pandas as pd
@@ -313,10 +313,8 @@ def load_from_db(road=None, region=None, year=2025):
     tasp_df = tasp_df.to_pandas()
     taspp_df = tasp_df.merge(tap_df, left_on="start_point_id", right_on="point_id", how='left')
     taspp_df = taspp_df.merge(tap_df, left_on="end_point_id", right_on="point_id", how="left", suffixes=("_start", "_end"))
-    print(f"END POINT CONNECTED\n{taspp_df.iloc[0]}")
 
     sites = list(taspp_df['site_id_id'].unique())
-
     tas = TaSite.objects.using(DB_ALIAS['tas']).select_related("site_id").filter(site_id__in=sites).values()
     tas = pl.DataFrame(list(tas), infer_schema_length=None)
     tas_df = tas.to_pandas()
@@ -327,10 +325,8 @@ def load_from_db(road=None, region=None, year=2025):
     tas_p_df = tas_df.merge(tap_df, left_on="point_id_id", right_on="point_id_segpoint", how="left")
     
     taspp_df = taspp_df.merge(tas_p_df, left_on="site_id_id", right_on="site_id", how="inner")
-    print(f"AFTER = {taspp_df.shape}")
     roads = load_road_geometries()
 
-    # taspp_df = render_geo(taspp_df, roads)
     taspp_df2 = taspp_df.copy(deep=True)
     comb_gpd = taspp_df2.apply(match_road, roads=roads, axis=1)
 
@@ -388,7 +384,6 @@ def load_from_db(road=None, region=None, year=2025):
     elif "percentile85_vol" in frame.columns:
         frame['total_vol'] = frame['percentile85_vol']
     frame = frame.merge(comb_static[['dist_id', 'road_name', 'ROAD_NAME', 'ROAD_SECTION_ID', 'shape_Leng', 'site_id', 'site_type', 'description']], left_on="ta_road_site_id", right_on="site_id", how="inner")
-    # frame.head(1000).to_csv("TA_VOL_MERGED.csv")
     ## Next step -> Bypass this data fetch if (1), (2) saved is available.
 
     # taspp_df2 = taspp_df2.apply(render_geo, roads=roads, axis=1)
@@ -399,7 +394,7 @@ def load_traffic_data(road=None, region=None):
     """Load workbook data, falling back to a complete sample matrix schema."""
     frame_raw = load_from_db(road=road, region=region)
     # frame_raw = load_snowflake_data(road=road, region=region)
-    frame = frame_raw.rename(columns={"ta_road_site_id": "SITE_ID", 'dist_id':'REGION_ID', "description": "DESCRIPTION"})
+    frame = frame_raw.rename(columns={"ta_road_site_id": "SITE_ID", 'dist_id':'REGION_ID', "description": "DESCRIPTION", "tdist_segpoint": "tdist_site"})
     frame['GAZETTAL_DIRECTION'] = frame['code_t_gazettal_direction'].apply(lambda x: 'AGAINST GAZETTAL' if x == 'TA' else 'GAZETTAL')
     frame['HOUR'] = frame['hour'].apply(lambda x: f"{x} to {x+1}")
     frame['REGION_NAME'] = frame['REGION_ID'].apply(lambda x: DIST_IDS[x])
@@ -468,7 +463,6 @@ def get_road_data(frame=None, region=None):
 
 def get_road_names(frame=None, region=None):
     selected = get_road_data(frame, region)
-    print(f"GET_ROAD_NAMES = {selected}")
     # selected = selected.with_columns(pl.concat_str([pl.col("ROAD_SECTION_ID"), pl.lit(": "), pl.col("ROAD_NAME")], separator="").alias("ROAD_Details"))
     return sorted(selected["ROAD_Details"].drop_nulls().unique().to_list())
 
@@ -488,13 +482,8 @@ def _lane_count(percentile):
     return 4 if res > 4 else res
 
 
-def build_matrix_group(frame, description, direction, show_volume="off"):
+def build_matrix_group(frame, description, direction, show_volume=False):
     """Build the weekday/Saturday/Sunday lane matrix for one road direction."""
-    # subset = frame.loc[
-    #     (frame["ROAD_NAME"] == road)
-    #     & (frame["DESCRIPTION"] == description)
-    #     & (frame["GAZETTAL_DIRECTION"] == direction)
-    # ]
     subset = frame.filter(
         (pl.col("DESCRIPTION") == description) 
         & (pl.col("GAZETTAL_DIRECTION") == direction)
@@ -527,7 +516,7 @@ def build_matrix_group(frame, description, direction, show_volume="off"):
             if hour in values['HOUR']:
                 values_frame = values.filter(pl.col("HOUR") == hour).select("DAYNAMES").mean()
                 vol_item = values_frame.item()
-                if show_volume == "on":
+                if show_volume:
                     row[label] = vol_item if vol_item else 0
                 else:
                     row[label] = _lane_count(vol_item) if vol_item else 0
@@ -537,7 +526,7 @@ def build_matrix_group(frame, description, direction, show_volume="off"):
     return rows
 
 
-def build_matrix(frame, road, road_geo, show_volume="off"):
+def build_matrix(frame, road, road_geo, show_volume=False):
     """Assemble direction matrices for every description associated with a road. ASSUME: road_geo => shapefile for each individual roads."""
     road_frame = frame.filter(pl.col("ROAD_Details") == road)
     descriptions = sorted(road_frame["DESCRIPTION"].drop_nulls().unique().to_list())
@@ -546,8 +535,12 @@ def build_matrix(frame, road, road_geo, show_volume="off"):
     for description in descriptions:
         site = road_frame.filter(pl.col("DESCRIPTION") == description).get_column("SITE_ID").unique()[0]
         if site:
-            lat = road_geo.loc[road_geo['SITE_ID'] == site]['LATITUDE'].iloc[0]
-            lon = road_geo.loc[road_geo['SITE_ID'] == site]['LONGITUDE'].iloc[0]
+            geo = road_geo.loc[road_geo['SITE_ID'] == site]
+            if len(geo) > 0:
+                lat = road_geo.loc[road_geo['SITE_ID'] == site]['LATITUDE'].iloc[0]
+                lon = road_geo.loc[road_geo['SITE_ID'] == site]['LONGITUDE'].iloc[0]
+            else:
+                pass
         rows = []
         for direction in directions:
             rows.extend(build_matrix_group(road_frame, description, direction, show_volume))
@@ -562,6 +555,7 @@ def build_matrix(frame, road, road_geo, show_volume="off"):
         matrices.append(
             {
                 "description": description,
+                "SITE_ID": site,
                 "columns": ["Direction", "Day-HR", *hour_columns],
                 "rows": rows,
                 "latitude": lat if lat else 0,
@@ -586,6 +580,7 @@ def edify_matrices(context, selected_road, matrices):
                     {
                         "region": context["region"],
                         "road": selected_road,
+                        "SITE_ID": matrix_data['SITE_ID'],
                         "description": matrix_data["description"],
                         "direction": row["Direction"],
                         "day": row["Day-HR"],
@@ -671,11 +666,9 @@ def get_cell_traceability(frame, road, description, direction, day, hour):
             "percentile_85": None,
             "lane_value": 0,
         }
-    # values = values.with_columns(pl.concat_list(columns).alias("DAYNAMES"))
     percentile_85 = lane_closure_logic(pl.Series(values))
     lane_value = _lane_count(percentile_85) if percentile_85 else 0
     return {
-        # "source": frame.attrs.get("source", "Provided traffic data"),
         "source": f"{os.getenv('SNOWFLAKE_DATABASE', 'roadclosure')} traffic values",
         "input_values": values,
         "percentile_85": percentile_85,
@@ -715,15 +708,51 @@ def load_road_geometries(selectedroads=None):
         roads["LATITUDE"] = centroids.y
     return roads
 
+def get_road_mapper(points_roads, site_id):
+    start_point = points_roads.filter(pl.col("SITE_ID") == site_id).select("pt_start").item()
+    end_point = points_roads.filter(pl.col("SITE_ID") == site_id).select('pt_end').item()
+    site_point = points_roads.filter(pl.col("SITE_ID") == site_id).select('pt_segpoint').item()
+    road = points_roads.filter(pl.col("SITE_ID") == site_id).select("road_geo").item()
+    start_point = from_wkt(start_point)
+    end_point = from_wkt(end_point)
+    site_point = from_wkt(site_point)
+    road = from_wkt(road)
+    tdist_start = float(points_roads.filter(pl.col("SITE_ID") == site_id).select("tdist_start").item())
+    tdist_end = float(points_roads.filter(pl.col("SITE_ID") == site_id).select("tdist_end").item())
+    tdist_site = points_roads.filter(pl.col("SITE_ID") == site_id).select("tdist_segpoint").item()
+    tdist_site = tdist_site if tdist_site else 0
+    description = points_roads.filter(pl.col("SITE_ID") == site_id).select("description").item()
+    description = description.split(" - ")[1] if " - " in description else description
+    return {
+        "SITE_ID": site_id,
+        "DESCRIPTION": description,
+        "TDIST_START": tdist_start,
+        "TDIST_END": tdist_end,
+        "TDIST_SITE": tdist_site,
+        "SITE_TYPE": points_roads.filter(pl.col("SITE_ID") == site_id).select("site_type").item(),
+        "ROAD": [x for x in road.coords if x != [np.nan, np.nan]] if road else [],
+        "START": {
+            "latitude": float(start_point.y),
+            "longitude": float(start_point.x),
+            "desc": points_roads.filter(pl.col("SITE_ID") == site_id).select("description_start").item()
+        },
+        "END": {
+            "latitude": float(end_point.y),
+            "longitude": float(end_point.x),
+            "desc": points_roads.filter(pl.col("SITE_ID") == site_id).select("description_end").item()
+        },
+        "SITE":{
+            "latitude": float(site_point.y) if site_point else None,
+            "longitude": float(site_point.x) if site_point else None,
+            "desc": points_roads.filter(pl.col("SITE_ID") == site_id).select("description_segpoint").item()
+        }
+    }
+        
 
 def build_map_points(frame, region=None):
     points_roads = pl.DataFrame()
-    points_ref = gpd.GeoDataFrame()
     if POINT_ROAD_MAPPER.is_file():
         points_roads = pl.read_csv(POINT_ROAD_MAPPER)
-
-    if POINT_SHAPEFILE.is_file():
-        points_ref = gpd.read_file(POINT_SHAPEFILE)
 
     traffic = get_road_data(frame, region)
     roads = load_road_geometries()
@@ -736,30 +765,23 @@ def build_map_points(frame, region=None):
     traffic = traffic.clone()
     # traffic["_weekday_average"] = traffic[weekday_columns].mean()
     traffic = traffic.with_columns(pl.mean_horizontal(weekday_columns).alias("_weekday_average"))
-
+    # print(traffic.iloc[0])
     group_columns = ["ROAD_NAME", "ROAD_SECTION_ID"]
     for optional_column in ("SITE_ID", "DESCRIPTION", "TDIST_START", "TDIST_END"):
         if optional_column in traffic.columns and optional_column not in group_columns:
             group_columns.append(optional_column)
-    
     averages = traffic.group_by(group_columns).agg(
         pl.mean_horizontal(weekday_columns).mean().alias("Weekdays"),
         pl.col("SAT").mean().alias("Saturday"),
         pl.col("SUN").mean().alias("Sunday")
     )
     averages = averages.to_pandas()
-    roads = roads.merge(averages, on="SITE_ID", how="inner")
-    roads = roads.groupby("ROAD_NAME", as_index=False).first()
+    roads = roads.merge(averages, on="SITE_ID", how="right")
+    roads = roads.drop_duplicates("DESC")
     points = []
-    for _, row in roads.dropna(subset=["LATITUDE", "LONGITUDE"]).drop_duplicates("ROAD_NAM_1").iterrows():
+    for _, row in roads.dropna(subset=["LATITUDE", "LONGITUDE"]).iterrows():
         site_id = row['SITE_ID']
-        # start_point = points_roads.loc[points_roads['SITE_ID'] == site_id, 'pt_start']
-        start_point = points_roads.filter(pl.col("SITE_ID") == site_id).select("pt_start").item()
-        end_point = points_roads.filter(pl.col("SITE_ID") == site_id).select('pt_end').item()
-        site_point = points_roads.filter(pl.col("SITE_ID") == site_id).select('pt_segpoint').item()
-        start_point = from_wkt(start_point)
-        end_point = from_wkt(end_point)
-        site_point = from_wkt(site_point)
+        road_details = get_road_mapper(points_roads, site_id)
         query = urlencode(
             {
                 "road": f"{row['ROAD_SECTION_ID']}: {row['ROAD_NAM_1']}"
@@ -769,26 +791,13 @@ def build_map_points(frame, region=None):
             {
                 "road": f"{row['ROAD_SECTION_ID']}: {row['ROAD_NAM_1']}",
                 "latitude": float(row["LATITUDE"]),
+                "rsect_id": f"{row['ROAD_SECTION_ID']}",
                 "longitude": float(row["LONGITUDE"]),
                 "weekdays": round(float(row["Weekdays"]), 2),
-                "description": str(row["DESCRIPTION"]) if "DESCRIPTION" in row and row["DESCRIPTION"] is not None else "",
-                "TDIST_START": float(row["TDIST_START"]) if "TDIST_START" in row and row["TDIST_START"] is not None else None,
-                "TDIST_END": float(row["TDIST_END"]) if "TDIST_END" in row and row["TDIST_END"] is not None else None,
                 "saturday": round(float(row["Saturday"]), 2),
                 "sunday": round(float(row["Sunday"]), 2),
                 "url": f"{reverse('racp:matrix')}?{query}" if query else "",
-                "start": {
-                    "latitude_start": float(start_point.y),
-                    "longitude_start": float(start_point.x),
-                },
-                "end": {
-                    "latitude_end": float(end_point.y),
-                    "longitude_end": float(end_point.x),
-                },
-                "site":{
-                    "latitude_site": float(site_point.y),
-                    "longitude_site": float(site_point.x),
-                }
+                "mapper": road_details
             }
         )
 
@@ -1011,28 +1020,3 @@ def dataframe_to_pdf(dataframe, road=None):
     document.build(content)
     buffer.seek(0)
     return buffer
-    ####################################################################
-    # c = canvas.Canvas(buffer, pagesize=letter)
-    # width, height = letter
-
-    # # Title
-    # c.setFont("Helvetica-Bold", 14)
-    # c.drawString(50, height - 50, "DataFrame Export")
-
-    # # Table header
-    # c.setFont("Helvetica-Bold", 12)
-    # y = height - 80
-    # for col in dataframe.columns:
-    #     c.drawString(50 + dataframe.get_column_index(col) * 150, y, str(col))
-
-    # # Table rows
-    # c.setFont("Helvetica", 12)
-    # for row in dataframe.iter_rows(named=True):
-    #     y -= 20
-    #     for col in dataframe.columns:
-    #         c.drawString(50 + dataframe.get_column_index(col) * 150, y, str(row[col]))
-
-    # c.showPage()
-    # c.save()
-    # buffer.seek(0)
-    # return buffer

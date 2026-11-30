@@ -19,13 +19,14 @@
       {% endfor %}
     </select>
     <label class="switch">
-      <input type="checkbox" id="show-export-volume" name="show-export-volume">
+      <input type="checkbox" id="show-volume" name="show-volume" value="1" {% if show_vol %}checked{% endif %}>
       <span class="slider round">Show Export Volume</span>
     </label>
     <button type="submit">Preview</button>
+    <div id="selected-road-context" class="selected-road-context"></div>
   </form>
-  <a class="button" href="{% url 'racp:pdf_download' %}?region={{ region|urlencode }}&amp;road={{ selected_road|urlencode }}">Export PDF</a>
-  <a class="button" href="{% url 'racp:pdf_download' %}?region={{ region|urlencode }}&amp;roadall={{ selected_road|urlencode }}">Export All</a>
+  <a id="export-pdf" class="button" href="{% url 'racp:pdf_download' %}?region={{ region|urlencode }}&amp;road={{ selected_road|urlencode }}">Export PDF</a>
+  <a id="export-all-pdf" class="button" href="{% url 'racp:pdf_download' %}?region={{ region|urlencode }}&amp;roadall={{ selected_road|urlencode }}">Export All</a>
 
   <aside class="selected-road-map-card" aria-labelledby="selected-map-title">
     <h2 id="selected-map-title">Selected road location</h2>

@@ -50,8 +50,7 @@
     return null;
   }
 
-  function numberValue(object, keys) {
-    const value = firstValue(object, keys);
+  function numberValue(value) {
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
   }
@@ -61,15 +60,24 @@
     return value === null ? "" : String(value);
   }
 
+  function textVal(value) {
+    return value === null ? "" : String(value);
+  }
+
   function normalise(value) {
     return String(value ?? "").trim().toUpperCase();
   }
 
   function getPoint(point) {
-    const latitude = numberValue(point, ["latitude", "LATITUDE", "latitude_site", "LATITUDE_SITE"]) ??
-      numberValue(point?.site, ["latitude_site", "LATITUDE_SITE"]);
-    const longitude = numberValue(point, ["longitude", "LONGITUDE", "longitude_site", "LONGITUDE_SITE"]) ??
-      numberValue(point?.site, ["longitude_site", "LONGITUDE_SITE"]);
+    // const latitude = numberValue(point, ["latitude", "LATITUDE", "latitude_site", "LATITUDE_SITE"]) ??
+    //   numberValue(point?.site, ["latitude_site", "LATITUDE_SITE"]);
+    // const longitude = numberValue(point, ["longitude", "LONGITUDE", "longitude_site", "LONGITUDE_SITE"]) ??
+    //   numberValue(point?.site, ["longitude_site", "LONGITUDE_SITE"]);
+    // const latitude = point.mapper.SITE.latitude;
+    // console.log(numberValue(point, ["mapper", "SITE", "latitude"]));
+    // const longitude = point.mapper.SITE.longitude;
+    const latitude = numberValue(point.mapper.SITE.latitude?? point.latitude);
+    const longitude = numberValue(point.mapper.SITE.longitude?? point.longitude);
     return Number.isFinite(latitude) && Number.isFinite(longitude) ? [latitude, longitude] : null;
   }
 
@@ -123,10 +131,38 @@
 
   const pointsValue = readJsonElement("road-map-points");
   const points = pointsValue;
-//   const points = Array.isArray(pointsValue) ? pointsValue : [];
   const roadsValue = readJsonElement("roads-map-line");
   const roads = normaliseGeoJson(roadsValue);
 
+  const checkbox = document.getElementById("show-volume");
+  const exportLink = document.getElementById("export-pdf");
+  const exportAllLink = document.getElementById("export-all-pdf");
+  function updatePdfUrl() {
+    const url = new URL(exportLink.href, window.location.origin);
+
+    if (checkbox.checked) {
+      url.searchParams.set("show_vol", "1");
+    } else {
+      url.searchParams.delete("show_vol");
+    }
+
+    exportLink.href = url.toString();
+  }
+
+  function updatePdfAllUrl() {
+    const url = new URL(exportAllLink.href, window.location.origin);
+
+    if (checkbox.checked) {
+      url.searchParams.set("show_vol", "1");
+    } else {
+      url.searchParams.delete("show_vol");
+    }
+
+    exportAllLink.href = url.toString();
+  }
+  exportLink?.addEventListener("click", updatePdfUrl);
+  exportAllLink?.addEventListener("click", updatePdfAllUrl);
+  
   function createTileLayer() {
     return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
@@ -151,7 +187,6 @@
     if (currentUrl.includes("road")) {
       matchingPoints = points.filter((point) => {
         const pointRoad = normalise(normaliseRoadName(textValue(point, ["road", "ROAD_NAME", "road_name"])));
-        console.log(`roads = ${selection.road}`);
         const targetRoad = normalise(normaliseRoadName(selection.road));
 
         return !targetRoad || pointRoad === targetRoad || pointRoad.includes(targetRoad) || targetRoad.includes(pointRoad);
@@ -170,6 +205,8 @@
 
     for (const point of displayedPoints) {
       const coordinates = getPoint(point);
+      console.log(`drawroadmap`);
+      console.log(coordinates);
       if (!coordinates) continue;
       bounds.extend(coordinates);
 
@@ -183,9 +220,7 @@
         ["Sunday", point.sunday],
       ]) {
         const line = document.createElement("div");
-        // console.log(`VAL = ${value}`);
         line.textContent = `${label} ${value ? value.toFixed(2) : 0}`;
-        // line.textContent = `${label} ${value.toFixed(2)}`;
         popup.append(line);
       }
       const aref = document.createElement("a");
@@ -203,7 +238,6 @@
       })
       .bindPopup(popup)
       .addTo(map);
-      // .bindPopup(`<strong>${textValue(point, ["road", "ROAD_NAME", "road_name"])}</strong><br>Latitude: ${coordinates[0].toFixed(5)}<br>Longitude: ${coordinates[1].toFixed(5)}`).addTo(map);
     }
 
     if (bounds.isValid()) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
@@ -213,46 +247,200 @@
   function getMatchingPoint(selection) {
     const targetRoad = normalise(normaliseRoadName(selection.road));
     const targetDescription = normalise(selection.description);
+    let matches = points.filter((point) => {
+      const pointRoad = normalise(normaliseRoadName(textValue(point, ["road", "ROAD_NAME", "road_name"])));
+      const pointDescription = normalise(textVal(point.mapper.DESCRIPTION));
+      const roadMatches = !targetRoad || pointRoad === targetRoad || pointRoad.includes(targetRoad) || targetRoad.includes(pointRoad);
+      const descriptionMatches = !targetDescription || !pointDescription || targetDescription.includes(pointDescription) || pointDescription.includes(targetDescription);
+      return roadMatches && descriptionMatches;
+    });
+    if (!matches.length) matches = points.filter((point) => {
+      const pointRoad = normalise(normaliseRoadName(textValue(point, ["road", "ROAD_NAME", "road_name"])));
+      return !targetRoad || pointRoad === targetRoad || pointRoad.includes(targetRoad) || targetRoad.includes(pointRoad);
+    });
+    return matches[0] || points[0] || null;
+  }
+
+  function getMatchingPoints(selection) {
+    const targetRoad = normalise(normaliseRoadName(selection.road));
+    const targetDescription = normalise(selection.description);
 
     let matches = points.filter((point) => {
       const pointRoad = normalise(normaliseRoadName(textValue(point, ["road", "ROAD_NAME", "road_name"])));
-      const pointDescription = normalise(textValue(point, ["description", "DESCRIPTION"]));
       const roadMatches = !targetRoad || pointRoad === targetRoad || pointRoad.includes(targetRoad) || targetRoad.includes(pointRoad);
-      const descriptionMatches = !targetDescription || !pointDescription || pointDescription === targetDescription;
-      return roadMatches && descriptionMatches;
+      return roadMatches;
     });
 
     if (!matches.length) matches = points.filter((point) => {
       const pointRoad = normalise(normaliseRoadName(textValue(point, ["road", "ROAD_NAME", "road_name"])));
       return !targetRoad || pointRoad === targetRoad || pointRoad.includes(targetRoad) || targetRoad.includes(pointRoad);
     });
-
-    return matches[0] || points[0] || null;
+    return matches || null;
   }
 
   function ensureDistanceChart() {
     let chart = document.getElementById("racp-road-distance-chart");
-    if (chart) return chart;
 
-    const card = document.querySelector(".selected-road-map-card") ||
-      document.querySelector(".matrix-context-layout") ||
-      document.querySelector("main");
-    if (!card) return null;
+    if (chart) {
+        return chart;
+    }
+    const container =
+        document.querySelector(".selected-road-context") ||
+        document.querySelector(".matrix-context-layout")
+    if (!container) {
+        return null;
+    }
 
     chart = document.createElement("section");
     chart.id = "racp-road-distance-chart";
     chart.className = "racp-road-distance-chart";
-    chart.setAttribute("aria-label", "Selected road TDIST distance graph");
-    chart.innerHTML = `<h3>Selected road distance</h3><div class="racp-distance-bars"></div><p class="racp-distance-summary"></p>`;
-    card.appendChild(chart);
 
-    if (!document.getElementById("racp-road-distance-chart-style")) {
-      const style = document.createElement("style");
-      style.id = "racp-road-distance-chart-style";
-      style.textContent = `.racp-road-distance-chart{margin-top:12px}.racp-road-distance-chart h3{margin:0 0 8px}.racp-distance-bars{height:180px;display:flex;align-items:flex-end;gap:18px;border-left:1px solid #bbb;border-bottom:1px solid #bbb;padding:12px 12px 0}.racp-distance-item{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:70px}.racp-distance-value{margin-bottom:4px;font-size:12px;font-weight:700}.racp-distance-bar{width:min(52px,70%);min-height:3px;background:#e65100;border-radius:3px 3px 0 0}.racp-distance-label{height:32px;padding-top:6px;font-size:12px;text-align:center}.racp-distance-summary{margin:8px 0 0;font-size:12px}`;
-      document.head.appendChild(style);
-    }
+    chart.setAttribute(
+        "aria-label",
+        "Selected road TDIST distance graph"
+    );
+
+    chart.innerHTML = `
+      <div class="racp-distance-header">
+        <h3>Selected road distance</h3>
+        <span class="racp-distance-total"></span>
+      </div>
+      <div class="racp-distance-track-container">
+            <div class="racp-distance-track">
+                <div class="racp-distance-segment racp-distance-before"></div>
+                <div class="racp-distance-segment racp-distance-after"></div>
+                <div class="racp-distance-site-marker"><span class="racp-site-dot"></span>
+              </div>
+            </div>
+            <div class="racp-distance-labels">
+                <div class="racp-distance-label racp-label-start">
+                  <strong class="racp-start-distance">0.00 km</strong>
+                  <span>Start</span>
+                </div>
+
+                <div class="racp-distance-label racp-label-site">
+                  <strong class="racp-site-distance">-</strong>
+                  <span>Site</span>
+                </div>
+
+                <div class="racp-distance-label racp-label-end">
+                  <strong class="racp-end-distance">-</strong>
+                  <span>End</span>
+                </div>
+            </div>
+          </div><p class="racp-distance-summary"></p>
+    `;
+
+    container.appendChild(chart);
+
     return chart;
+  }
+  
+  
+  function renderDistanceChart(
+      start = 0,
+      site,
+      end,
+      description = "",
+  ) {
+      const chart = ensureDistanceChart();
+      if (!chart) {
+          return;
+      }
+  
+      const startDistance = Number(start);
+      const siteDistance = Number(site);
+      const endDistance = Number(end);
+  
+      if (
+          !Number.isFinite(startDistance) ||
+          !Number.isFinite(siteDistance) ||
+          !Number.isFinite(endDistance) ||
+          endDistance <= startDistance
+      ) {
+          chart.hidden = true;
+          return;
+      }
+  
+      chart.hidden = false;
+  
+      const safeSiteDistance = Math.min(
+          Math.max(siteDistance, startDistance),
+          endDistance
+      );
+  
+      const totalDistance =
+          endDistance - startDistance;
+  
+      const beforeDistance =
+          safeSiteDistance - startDistance;
+  
+      const afterDistance =
+          endDistance - safeSiteDistance;
+  
+      const sitePercent = 50;
+          // totalDistance > 0
+          //     ? (beforeDistance / totalDistance) * 100
+          //     : 0;
+      
+      const beforeSegment =
+          chart.querySelector(".racp-distance-before");
+  
+      const afterSegment =
+          chart.querySelector(".racp-distance-after");
+  
+      beforeSegment.style.width =
+          `${sitePercent}%`;
+  
+      afterSegment.style.width =
+          `${100 - sitePercent}%`;
+  
+      const siteMarker =
+          chart.querySelector(".racp-distance-site-marker");
+      
+      siteMarker.style.left =
+          `${sitePercent}%`;
+  
+      const siteLabel =
+          chart.querySelector(".racp-label-site");
+  
+      siteLabel.style.left =
+          `${sitePercent}%`;
+  
+
+      chart.querySelector(
+          ".racp-distance-total"
+      ).textContent =
+          `${totalDistance.toFixed(2)} km total`;
+  
+      chart.querySelector(
+          ".racp-start-distance"
+      ).textContent =
+          `${startDistance.toFixed(2)} km`;
+  
+      chart.querySelector(
+          ".racp-site-distance"
+      ).textContent =
+          `${siteDistance.toFixed(2)} km`;
+  
+      chart.querySelector(
+          ".racp-end-distance"
+      ).textContent =
+          `${endDistance.toFixed(2)} km`;
+  
+      chart.querySelector(
+          ".racp-distance-summary"
+      ).textContent =
+          description
+              ? `${description} — ${beforeDistance.toFixed(2)} km from road-section start`
+              : `${beforeDistance.toFixed(2)} km from road-section start`;
+  
+      chart.setAttribute(
+          "aria-label",
+          `Selected site is ${beforeDistance.toFixed(2)} kilometres ` +
+          `from the road-section start. ` +
+          `Total road-section length is ${totalDistance.toFixed(2)} kilometres.`
+      );
   }
 
   function updateDistanceChart(selection) {
@@ -260,34 +448,35 @@
     if (!chart) return;
 
     const point = getMatchingPoint(selection);
-    const start = point?.start ? {
-      latitude: numberValue(point.start, ["latitude_start", "LATITUDE_START"]),
-      longitude: numberValue(point.start, ["longitude_start", "LONGITUDE_START"])
+    const matchedpoints = getMatchingPoints(selection);
+
+    const start = point.mapper?.START ? {
+      latitude: numberValue(point.mapper.START.latitude),
+      longitude: numberValue(point.mapper.START.longitude)
     } : null;
-    const end = point?.end ? {
-      latitude: numberValue(point.end, ["latitude_end", "LATITUDE_END"]),
-      longitude: numberValue(point.end, ["longitude_end", "LONGITUDE_END"])
+    const end = point.mapper?.END ? {
+      latitude: numberValue(point.mapper.END.latitude),
+      longitude: numberValue(point.mapper.END.longitude)
     } : null;
 
-    const startValid = start && Number.isFinite(start.latitude) && Number.isFinite(start.longitude);
-    const endValid = end && Number.isFinite(end.latitude) && Number.isFinite(end.longitude);
-    const lengthKm = startValid && endValid ? haversineKm(start, end) : null;
-
+    // const startValid = start && Number.isFinite(start.latitude) && Number.isFinite(start.longitude);
+    // const endValid = end && Number.isFinite(end.latitude) && Number.isFinite(end.longitude);
+    const tstart = numberValue(point.mapper.TDIST_START);
+    const tend = numberValue(point.mapper.TDIST_END);
+    const tsite = numberValue(point.mapper.TDIST_SITE);
+    const tdescription = point.mapper.DESCRIPTION;
+    const lengthKm = tend - tstart;
     const values = [
-      { label: "TDIST_START", value: numberValue(point || {}, ["TDIST_START", "tdist_start"]) },
-      { label: "TDIST_END", value: numberValue(point || {}, ["TDIST_END", "tdist_end"]) },
-      { label: "Road length", value: lengthKm }
+      { label: "TDIST_START", value: tstart },
+      { label: "TDIST_SITE", value: tsite },
+      { label: "TDIST_END", value:  tend },
+      { label: "Road length", value: lengthKm },
+      { label: "DESCRIPTION", value: tdescription },
     ];
 
     const numeric = values.map((item) => item.value).filter((value) => Number.isFinite(value));
     const maximum = numeric.length ? Math.max(...numeric, 0.001) : 1;
-
-    chart.querySelector(".racp-distance-bars").innerHTML = values.map((item) => {
-      const hasValue = Number.isFinite(item.value);
-      const height = hasValue ? Math.max(3, item.value / maximum * 140) : 3;
-      const display = hasValue ? `${item.value.toFixed(2)} km` : "No data";
-      return `<div class="racp-distance-item"><div class="racp-distance-value">${display}</div><div class="racp-distance-bar" style="height:${height}px"></div><div class="racp-distance-label">${item.label}</div></div>`;
-    }).join("");
+    renderDistanceChart(tstart, tsite, tend, tdescription);
 
     chart.querySelector(".racp-distance-summary").textContent = lengthKm !== null
       ? `${selection.description || "Selected road"} — geodesic length ${lengthKm.toFixed(2)} km`
@@ -303,9 +492,9 @@
     if (!mapElement || !window.L) return;
 
     if (!selectedMap) {
-      selectedMap = L.map(mapElement, { scrollWheelZoom: true }).setView([-27.454178165442357, 153.03858515277315], 7);
+      selectedMap = L.map(mapElement, { scrollWheelZoom: true }).setView([-27.454178165442357, 153.03858515277315], 13);
       createTileLayer().addTo(selectedMap);
-      roadLayer = L.geoJSON(null, { style: { color: "#e65100", weight: 6, opacity: 0.9 } }).addTo(selectedMap);
+      roadLayer = L.geoJSON(null, { style: { color: "#037d50", weight: 6, opacity: 0.9 } }).addTo(selectedMap);
       siteLayer = L.layerGroup().addTo(selectedMap);
     } else if (selectedMap._container !== mapElement) {
       selectedMap.remove();
@@ -317,21 +506,50 @@
     siteLayer.clearLayers();
 
     const targetRoad = normalise(normaliseRoadName(selection.road));
-    const matchingRoadFeatures = roads.features.filter((feature) => {
+
+    const matchedpts = getMatchingPoints(selection);
+    const point = getMatchingPoint(selection);
+
+    let matchingRoadFeatures = roads.features.filter((feature) => {
       const properties = feature.properties || {};
       const featureRoad = normalise(normaliseRoadName(textValue(properties, ["ROAD_NAME", "road_name", "ROAD_NAM_1", "road"])));
       return !targetRoad || featureRoad === targetRoad || featureRoad.includes(targetRoad) || targetRoad.includes(featureRoad);
     });
+    // let matchingRoadFeatures = [];
+    for (let pt of matchedpts) {
+      const pt_id = pt.mapper.SITE_ID;
+      const tdist_start = pt.mapper.TDIST_START;
+      const tdist_end = pt.mapper.TDIST_END;
+      const tdist_site = pt.mapper.TDIST_SITE;
+      const desc = pt.mapper.DESCRIPTION;
+      const road_line_feat = pt.mapper.ROAD;
+      const rd_name = pt.road;
+      let featCol = {
+        type: "Feature",
+        id: pt_id,
+        properties: {
+          DESC: desc,
+          TDIST_START: tdist_start,
+          TDIST_END: tdist_end,
+          TDIST_SITE: tdist_site,
+          ROAD_NAME: rd_name,
+        },
+        geometry: {
+          type:"LineString",
+          coordinates: road_line_feat
+        }
+      };
+      matchingRoadFeatures.push(featCol);
+    };
 
     if (matchingRoadFeatures.length) {
-      roadLayer.addData({ type: "FeatureCollection", features: matchingRoadFeatures });
+      roadLayer.addData({type: "FeatureCollection", features: matchingRoadFeatures });
     }
 
-    const point = getMatchingPoint(selection);
     const bounds = L.latLngBounds([]);
     if (roadLayer.getBounds().isValid()) bounds.extend(roadLayer.getBounds());
 
-    for (const candidate of points) {
+    for (const candidate of matchedpts) {
       const candidateRoad = normalise(normaliseRoadName(textValue(candidate, ["road", "ROAD_NAME", "road_name"])));
       if (targetRoad && candidateRoad !== targetRoad && !candidateRoad.includes(targetRoad) && !targetRoad.includes(candidateRoad)) continue;
       const coordinates = getPoint(candidate);
@@ -343,7 +561,7 @@
         weight: isSelected ? 3 : 1.5,
         fillColor: isSelected ? "#d9534f" : "#1f5f8b",
         fillOpacity: 0.95
-      }).bindPopup(`<strong>${textValue(candidate, ["description", "DESCRIPTION"] ) || textValue(candidate, ["road", "ROAD_NAME", "road_name"] )}</strong>`);
+      }).bindPopup(`<strong>${textValue(candidate, ["road", "ROAD_NAME", "road_name"])}: ${textVal(candidate.mapper.DESCRIPTION)}</strong>`);
       marker.addTo(siteLayer);
       bounds.extend(coordinates);
     }
@@ -364,6 +582,7 @@
   }
 
   document.querySelectorAll(".matrix-road-title").forEach((trigger) => {
+    console.log("QUERY matrix road title");
     trigger.addEventListener("click", () => applySelection({
       road: trigger.dataset.road || "",
       description: trigger.dataset.description || "",
@@ -373,6 +592,7 @@
   });
 
   window.addEventListener("storage", (event) => {
+    console.log(`storage!`);
     if (event.key !== STORAGE_KEY || !event.newValue) return;
     try { applySelection(JSON.parse(event.newValue)); } catch (_error) {}
   });
@@ -397,6 +617,7 @@
       triggers[0].click();
     }
   } else if (document.getElementById("selected-road-map")) {
+    console.log(`refresh!!`);
     applySelection(initialSelection);
   } else {
     updateDistanceChart(initialSelection);
