@@ -24,6 +24,30 @@ class Percentile(Aggregate):
     name = "percentile"
     output_field = FloatField()
     template = "%(function)s(%(percentile)s) WITHIN GROUP (ORDER BY %(expressions)s)"  
+
+
+def remote_is_available(alias="remote"):
+    """
+    Check if the remote database is available by attempting to establish a connection.
+    Returns True if the connection is successful, False otherwise.
+    """
+    try:
+        connection = connections[alias]
+        connection.ensure_connection()  # Ensure the connection is established
+        # Attempt to get a cursor from the specified database connection
+        with connections[alias].cursor() as cursor:
+            # Execute a simple query to test the connection
+            cursor.execute("SELECT 1")
+            return True
+    except Exception as e:
+        # If an exception occurs, log it and return False
+        print(f"Remote database connection failed: {e}")
+        try:
+            connection[alias].close()  # Close the connection if it was opened
+        except Exception:
+            pass
+        return False
+
 # class TaPoints(models.Model):
 #     point_id = models.BigIntegerField(blank=True, null=False, primary_key=True, db_comment='Unique id of the point. The physical point on the road network where the site is located.')
 #     dist_id = models.BigIntegerField(blank=True, null=True, db_comment='The district that defines the actual location of the site.  This is a redundant column, as the location of the counter is defined by the Point ID column, and further, this column is being removed as part of regionalisation.')

@@ -17,9 +17,7 @@ from ..services import (
 def pdf_view(request):
     context = page_context(request)
     selected_road = request.GET.get("road", "")
-    # show_vol = (request.GET.get("show_vol") == "1")
     show_vol = (request.GET.get("show-volume") == "1")
-    print(f"PDF SHOW!!! = {show_vol}")
     if selected_road not in context["roads"] and context["roads"]:
         selected_road = context["roads"][0]
     roads_geo = context["roads_geo"]
@@ -42,7 +40,6 @@ def pdf_download(request):
     selected_road = request.GET.get("road", "")
     roadall = request.GET.get("roadall", "")
     show_vol = (request.GET.get("show_vol") == "1")
-    print(f"PDF download!!! = {show_vol}")
     if selected_road not in context["roads"]:
         selected_road = ""
     frame = get_road_data(context["frame"], context["region"] or None)
