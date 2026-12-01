@@ -12,7 +12,6 @@ def home(request):
     region = request.GET.get("region", "")
     points = build_map_points(context["frame"], context["region"] or None)
     roads_json = context["roads_geo"].to_json()
-    print(f"pts = {points}")
     selected_matrix = None
     if selected_road:
         selected_matrix = {

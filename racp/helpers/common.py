@@ -6,7 +6,6 @@ def page_context(request, road=None, region=None):
     region = request.GET.get("region", "").strip()
     # if " - " in region:
     #     region = region.split(" - ")[1]
-    print(f"SELECTED region = {region}")
     regions = get_regions(frame)
     if region not in regions:
         region = ""

@@ -70,7 +70,7 @@ static_road = "U14: Gympie Arterial Road"
 static_region = "Metropolitan"
 
 HEADER_H = 34
-FOOTER_H = 26
+FOOTER_H = 78
 MARGIN = 24
 
 LEGEND_TEXT = (
@@ -84,3 +84,15 @@ SAMPLE_ROADS = [
     "River Place",
 ]
 
+FOOTER_NOTES = (
+    "<b>Notes:</b> "
+    "The above Lane Closure 'General Access Times' are to be used as a guide only "
+    "and does not guarantee approval. DTMR reserves the right to review and assess "
+    "applications on a case by case basis.<br/>"
+    "Where contraflow is required to perform works, DTMR will consider this on a "
+    "case by case basis.<br/>"
+    "Between the hours of 06:30-09:00 &amp; 14:30-18:30 weekdays and "
+    "10:00-14:00 weekends, no closures are permitted within 200 meters of a "
+    "DTMR controlled intersection (by traffic signals, roundabout, GIVE WAY or "
+    "STOP signs)."
+)

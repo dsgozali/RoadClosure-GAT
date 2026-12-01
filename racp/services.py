@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from django.urls import reverse
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, letter
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.pdfgen import canvas
 from reportlab.platypus import (
     BaseDocTemplate,
@@ -28,8 +28,9 @@ from reportlab.platypus import (
     TableStyle,
     Flowable
 )
+from reportlab.lib.enums import TA_LEFT
 
-from .constants import DB_ALIAS, HOURS_LABEL, DIST_IDS, DAY_NAMES, HEADER_H, SAMPLE_ROADS, WEEKDAYS, WEEKENDS, COLOR_MAP, MARGIN, FOOTER_H, POINT_ROAD_COLS
+from .constants import DB_ALIAS, HOURS_LABEL, DIST_IDS, DAY_NAMES, HEADER_H, SAMPLE_ROADS, WEEKDAYS, WEEKENDS, COLOR_MAP, MARGIN, FOOTER_H, POINT_ROAD_COLS, FOOTER_NOTES
 from .helpers.geoutils import render_geo, match_road, ckdnearest
 from racp.models import get_TA_volume, get_TA_volume_road, TaSite, TaPoints, TaSitePoints
 
@@ -110,6 +111,7 @@ def _sample_traffic_data():
 
 def combine_pt(row):
     return Point(row['latitude'], row['longitude'])
+
 
 @lru_cache(maxsize=1)
 def load_snowflake_data(road=None, region=None, year=2025):
@@ -234,11 +236,9 @@ def load_snowflake_data(road=None, region=None, year=2025):
     if road and region:
         dist_id = next((k for k, v in DIST_IDS.items() if v == region), None)
         tasp = TaSitePoints.objects.using(DB_ALIAS['tasp']).select_related("dist_id").filter(dist_id__in=[dist_id]).values()
-        print(f"static mode = {len(tasp)}")
     else:
         sites = tas['site_id'].unique().to_list()
         tasp = TaSitePoints.objects.using(DB_ALIAS['tasp']).select_related("site_id").filter(site_id__in=sites).values()
-        print(f"actual mode = {len(tasp)}")
     tasp = pl.DataFrame(list(tasp), infer_schema_length=None)
     
     tas_p = tasp.join(tas, left_on="site_id_id", right_on="site_id", how='inner')
@@ -830,7 +830,7 @@ def parse_lanes(value):
     if value is None or isinstance(value, bool):
         return None
     try:
-        number = float(str(value).strip())
+        number = float(str(int(value)).strip())
     except (ValueError, TypeError):
         return None
 
@@ -852,11 +852,11 @@ class RoadMarker(Flowable):
 
 def draw_header_footer(canvas, doc):
     canvas.saveState()
+    ## Header
     top_y = PAGE_H - MARGIN + 6
     canvas.setFillColor(colors.black)
     canvas.setFont("Helvetica-Bold", 10)
     canvas.drawString(MARGIN, top_y - 10, f"No of lanes to keep open")
-
     box_w, box_h = 30, 14
     x = MARGIN + 125
     for level in range(1, 5):
@@ -877,6 +877,21 @@ def draw_header_footer(canvas, doc):
     canvas.setStrokeColor(colors.HexColor("#1f3f5f"))
     canvas.setLineWidth(1)
     canvas.line(MARGIN, top_y - 20, PAGE_W - MARGIN, top_y - 20)
+
+    ## Footer
+    footer_style = ParagraphStyle(name="FooterNotes", fontName="Helvetica", fontSize=6.5, leading=8, textColor=colors.HexColor("#303844"), alignment=TA_LEFT, spaceAfter=0)
+    note = Paragraph(FOOTER_NOTES, footer_style)
+    available_width = ( PAGE_W - 2 * MARGIN)
+
+    note_w, note_h = note.wrap(available_width, FOOTER_H - 20)
+
+    note_top = (MARGIN + FOOTER_H - 10)
+    canvas.setStrokeColor(colors.HexColor("#dfe3e8"))
+    canvas.setLineWidth(0.5)
+    canvas.line(MARGIN, note_top, PAGE_W - MARGIN, note_top)
+
+    note_y = (note_top - note_h - 5)
+    note.drawOn(canvas, MARGIN, note_y)
 
     canvas.setFillColor(colors.black)
     canvas.setFont("Helvetica", 8)
@@ -976,13 +991,21 @@ def dataframe_to_pdf(dataframe, road=None):
     content.extend([Paragraph("Road Closure Access Matrix", styles["Title"]), Spacer(1, 12)])
     dirs = {"AGAINST GAZETTAL": "WB", "GAZETTAL": "EB"}
     prev_road = None
+    matrices_page = 0
     for idx, mat in enumerate(dataframe):
         road_id, road_name = road_info(mat)
         current_road = (road_id, road_name)
 
-        if idx > 0 and current_road != prev_road:
+        road_change = (prev_road is not None and current_road != prev_road)
+
+        page_isfull = (matrices_page >= 2)
+
+        if road_change or page_isfull:
             content.append(PageBreak())
             content.append(RoadMarker(road_id, road_name))
+            matrices_page = 0
+        elif idx == 0:
+            pass
         prev_road = current_road
 
         content.append(Paragraph(f"{road_name} - {mat.get('description', '')}", styles["Heading2"]))
@@ -1016,6 +1039,8 @@ def dataframe_to_pdf(dataframe, road=None):
                     style_commands.append(("TEXTCOLOR", (c, r), (c, r), colors.white))
         table.setStyle(TableStyle(style_commands))
         content.extend((table, Spacer(1, 14)))
+
+        matrices_page += 1
 
     document.build(content)
     buffer.seek(0)

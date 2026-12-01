@@ -6,9 +6,7 @@ from django.shortcuts import render
 from .common import page_context
 from ..services import (
     build_matrix,
-    build_matrix2,
     edify_matrices,
-    create_matrix_pdf,
     dataframe_to_pdf,
     get_road_data,
     get_road_names,
@@ -19,7 +17,9 @@ from ..services import (
 def pdf_view(request):
     context = page_context(request)
     selected_road = request.GET.get("road", "")
-    show_vol = (request.GET.get("show_vol") == "1")
+    # show_vol = (request.GET.get("show_vol") == "1")
+    show_vol = (request.GET.get("show-volume") == "1")
+    print(f"PDF SHOW!!! = {show_vol}")
     if selected_road not in context["roads"] and context["roads"]:
         selected_road = context["roads"][0]
     roads_geo = context["roads_geo"]
@@ -42,6 +42,7 @@ def pdf_download(request):
     selected_road = request.GET.get("road", "")
     roadall = request.GET.get("roadall", "")
     show_vol = (request.GET.get("show_vol") == "1")
+    print(f"PDF download!!! = {show_vol}")
     if selected_road not in context["roads"]:
         selected_road = ""
     frame = get_road_data(context["frame"], context["region"] or None)
@@ -51,7 +52,7 @@ def pdf_download(request):
     road_geos = [roads_geo.loc[roads_geo['ROAD_NAM_1'] == road.split(": ")[1]] for road in roads]
     matrices = [matrix_data for road, geo in zip(roads, road_geos) for matrix_data in build_matrix(frame, road, geo, show_vol)]
     if selected_road:
-        pdf = create_matrix_pdf(matrices, selected_road or None)
+        pdf = dataframe_to_pdf(matrices, selected_road or None)
     elif roadall:
         pdf = dataframe_to_pdf(matrices, roadall or None)
     response = HttpResponse(pdf.getvalue(), content_type="application/pdf")
